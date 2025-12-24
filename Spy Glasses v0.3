@@ -1,0 +1,219 @@
+-- LocalScript: SPY Glasses v0.3 (UI FIX + Minimized ESP names)
+-- ESP + X-Ray + Minimize UI + Glow buttons + Proper Name scaling
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+
+--------------------------------------------------
+-- UI SETUP
+--------------------------------------------------
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SPY_Glasses_UI"
+ScreenGui.Parent = game:GetService("CoreGui")
+
+-- Main container
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 220, 0, 180)
+MainFrame.Position = UDim2.new(0, 12, 0.15, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.ClipsDescendants = true
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 32)
+Header.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+Header.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -40, 1, 0)
+Title.Position = UDim2.new(0, 8, 0, 0)
+Title.Text = "SPY Glasses"
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.TextColor3 = Color3.new(1,1,1)
+Title.BackgroundTransparency = 1
+Title.Font = Enum.Font.SourceSansBold
+Title.TextSize = 16
+Title.Parent = Header
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 28, 0, 28)
+MinBtn.Position = UDim2.new(1, -32, 0, 2)
+MinBtn.Text = "–"
+MinBtn.TextSize = 20
+MinBtn.BackgroundColor3 = Color3.fromRGB(65,65,65)
+MinBtn.TextColor3 = Color3.new(1,1,1)
+MinBtn.Parent = Header
+
+-- Content container (all buttons go here)
+local Content = Instance.new("Frame")
+Content.Size = UDim2.new(1, 0, 1, -32)
+Content.Position = UDim2.new(0, 0, 0, 32)
+Content.BackgroundTransparency = 1
+Content.Parent = MainFrame
+
+--------------------------------------------------
+-- BUTTON CREATOR (GLOW LOGIC)
+--------------------------------------------------
+
+local function createToggle(text, yPos)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 40)
+    btn.Position = UDim2.new(0, 10, 0, yPos)
+    btn.BackgroundColor3 = Color3.fromRGB(80,80,80)
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Text = text .. ": OFF"
+    btn.Font = Enum.Font.SourceSansBold
+    btn.TextSize = 16
+    btn.Parent = Content
+    btn.AutoButtonColor = false
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 8)
+    corner.Parent = btn
+
+    return btn
+end
+
+local espToggle = createToggle("ESP", 10)
+local xrayToggle = createToggle("X-Ray", 60)
+
+local function setButtonState(button, enabled, label)
+    button.Text = label .. (enabled and ": ON" or ": OFF")
+    TweenService:Create(
+        button,
+        TweenInfo.new(0.25),
+        {BackgroundColor3 = enabled and Color3.fromRGB(40, 170, 90) or Color3.fromRGB(80, 80, 80)}
+    ):Play()
+end
+
+--------------------------------------------------
+-- MINIMIZE LOGIC
+--------------------------------------------------
+
+local minimized = false
+local expandedSize = MainFrame.Size
+
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    MinBtn.Text = minimized and "+" or "–"
+    TweenService:Create(
+        MainFrame,
+        TweenInfo.new(0.25, Enum.EasingStyle.Quad),
+        {Size = minimized and UDim2.new(0, 220, 0, 32) or expandedSize}
+    ):Play()
+end)
+
+--------------------------------------------------
+-- ESP SYSTEM
+--------------------------------------------------
+
+local ESPEnabled = false
+local ESPObjects = {} -- [Player] = {Highlight, BillboardGui}
+
+local function createESP(player)
+    if player == LocalPlayer or not player.Character then return end
+    if ESPObjects[player] then return end
+
+    local char = player.Character
+    local head = char:FindFirstChild("Head")
+    if not head then return end
+
+    -- Highlight
+    local highlight = Instance.new("Highlight")
+    highlight.Adornee = char
+    highlight.FillColor = Color3.fromRGB(255,0,0)
+    highlight.FillTransparency = 0.6
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = char
+
+    -- Name Billboard
+    local billboard = Instance.new("BillboardGui")
+    billboard.Size = UDim2.new(0, 100, 0, 30) -- smaller name
+    billboard.StudsOffset = Vector3.new(0, 2, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Adornee = head
+    billboard.Parent = head
+
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Size = UDim2.new(1,0,1,0)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = player.Name
+    nameLabel.TextColor3 = Color3.new(1,1,1)
+    nameLabel.TextStrokeTransparency = 0
+    nameLabel.TextScaled = true
+    nameLabel.Font = Enum.Font.SourceSansBold
+    nameLabel.Parent = billboard
+
+    ESPObjects[player] = {Highlight = highlight, Billboard = billboard}
+end
+
+local function removeESP(player)
+    if ESPObjects[player] then
+        if ESPObjects[player].Highlight then ESPObjects[player].Highlight:Destroy() end
+        if ESPObjects[player].Billboard then ESPObjects[player].Billboard:Destroy() end
+        ESPObjects[player] = nil
+    end
+end
+
+espToggle.MouseButton1Click:Connect(function()
+    ESPEnabled = not ESPEnabled
+    setButtonState(espToggle, ESPEnabled, "ESP")
+    for _, p in ipairs(Players:GetPlayers()) do
+        if ESPEnabled then
+            createESP(p)
+        else
+            removeESP(p)
+        end
+    end
+end)
+
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function()
+        task.wait(1)
+        if ESPEnabled then
+            createESP(player)
+        end
+    end)
+end)
+
+Players.PlayerRemoving:Connect(removeESP)
+
+RunService.Heartbeat:Connect(function()
+    if not ESPEnabled then return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character and not ESPObjects[p] then
+            createESP(p)
+        end
+    end
+end)
+
+--------------------------------------------------
+-- X-RAY SYSTEM
+--------------------------------------------------
+
+local XRayEnabled = false
+
+local function setXRay(enabled)
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            local m = obj:FindFirstAncestorOfClass("Model")
+            if m and m:FindFirstChildOfClass("Humanoid") then continue end
+            obj.LocalTransparencyModifier = enabled and 0.65 or 0
+        end
+    end
+end
+
+xrayToggle.MouseButton1Click:Connect(function()
+    XRayEnabled = not XRayEnabled
+    setButtonState(xrayToggle, XRayEnabled, "X-Ray")
+    setXRay(XRayEnabled)
+end)
